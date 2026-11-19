@@ -11,6 +11,9 @@ import { logger } from '../utils/logger.js';
 
 export const authenticate = async (req, res, next) => {
   try {
+    if (config.demoMode && /\/stripe\//i.test(req.originalUrl) && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      return res.status(403).json({ status: 'error', code: 'DEMO_PAYMENTS_DISABLED', message: 'Stripe actions are disabled in the fictional demo environment.' });
+    }
     // Get token from header
     const authHeader = req.headers.authorization;
     
@@ -79,6 +82,11 @@ export const authenticate = async (req, res, next) => {
     // Attach user to request
     req.user = user;
     req.userId = user._id;
+
+    if (config.demoMode && user.role === 'admin' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)
+      && req.originalUrl !== '/api/v1/auth/logout') {
+      return res.status(403).json({ status: 'error', code: 'DEMO_ADMIN_READ_ONLY', message: 'The demo admin account is read-only.' });
+    }
     
     next();
   } catch (error) {

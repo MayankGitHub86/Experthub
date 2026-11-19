@@ -6,11 +6,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Load environment variables
-const envFile = process.env.NODE_ENV === 'production' 
+const envFile = process.env.ENV_FILE || (process.env.NODE_ENV === 'production'
   ? '.env.production' 
   : process.env.NODE_ENV === 'test'
   ? '.env.test'
-  : '.env';
+  : '.env');
 
 const envPath = path.resolve(__dirname, '../../', envFile);
 dotenv.config({ path: envPath });
@@ -32,6 +32,12 @@ const config = {
   port: parseInt(process.env.PORT, 10) || 3001,
   baseUrl: process.env.BASE_URL || 'http://localhost:3001',
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
+  demoMode: process.env.DEMO_MODE === 'true',
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID || '',
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+    redirectUri: process.env.GOOGLE_REDIRECT_URI || `${process.env.BASE_URL || 'http://localhost:3001'}/api/v1/auth/google/callback`,
+  },
 
   // Database
   mongodb: {

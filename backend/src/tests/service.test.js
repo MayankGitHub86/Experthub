@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import app from '../app.js';
 import { User, Expert, Service } from '../models/index.js';
+import config from '../config/environment.js';
 import authService from '../modules/auth/auth.service.js';
 
 dotenv.config();
@@ -23,8 +24,7 @@ describe('Service Management - Integration Tests', () => {
         await mongoose.disconnect();
       }
       
-      const testDbUri = 'mongodb://localhost:27017/experthub_test?replicaSet=rs0&retryWrites=true&w=majority';
-      await mongoose.connect(testDbUri);
+      await mongoose.connect(config.mongodb.uri);
     }
     
     // Clean up test data

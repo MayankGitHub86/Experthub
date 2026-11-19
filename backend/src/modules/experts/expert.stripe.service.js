@@ -20,7 +20,7 @@ import User from '../../models/User.js';
 import { logger } from '../../utils/logger.js';
 import StripeAdapter from '../../utils/stripe.adapter.js';
 
-const stripeClient = new stripe(config.stripe.secretKey);
+const stripeClient = config.stripe.secretKey ? new stripe(config.stripe.secretKey) : null;
 
 class ExpertStripeService {
   constructor(stripeAdapter = null) {

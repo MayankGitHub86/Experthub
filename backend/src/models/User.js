@@ -104,6 +104,12 @@ const userSchema = new mongoose.Schema({
     enum: ['google', 'github', null],
     default: null,
   },
+
+  isDemoAccount: {
+    type: Boolean,
+    default: false,
+    index: true,
+  },
   
   // Profile
   bio: {

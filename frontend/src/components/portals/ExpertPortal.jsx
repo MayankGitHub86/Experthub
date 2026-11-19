@@ -227,7 +227,7 @@ export default function ExpertPortal({ onJoinSession, theme }) {
   const verificationBadge = getVerificationBadge();
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+    <div className="expert-portal" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       {error && <p role="alert" style={{ color: '#ef4444', margin: 0 }}>{error}</p>}
       {/* Expert Hero Header */}
       <div style={{
@@ -394,7 +394,7 @@ export default function ExpertPortal({ onJoinSession, theme }) {
 
       {/* Overview Tab */}
       {activeTab === 'overview' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+        <div className="expert-portal-overview-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
           {/* Upcoming Sessions Preview */}
           <div style={{ padding: '24px', borderRadius: '14px', backgroundColor: 'var(--surface-card)', border: '1px solid var(--border-subtle)' }}>
             <h3 style={{ fontSize: '15px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -703,7 +703,7 @@ export default function ExpertPortal({ onJoinSession, theme }) {
 
           {/* Services List */}
           {myServices.length > 0 ? (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '16px' }}>
+            <div className="expert-portal-services-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '16px' }}>
               {myServices.map((service) => (
                 <div
                   key={service._id}

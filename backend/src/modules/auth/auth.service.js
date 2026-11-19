@@ -185,6 +185,48 @@ class AuthService {
       throw error;
     }
   }
+
+  async loginWithGoogle(profile) {
+    if (!profile?.emailVerified || !profile.googleId || !profile.email) {
+      throw new Error('Google sign-in could not verify your identity. Please try again.');
+    }
+
+    const email = profile.email.toLowerCase();
+    let user = await User.findOne({ googleId: profile.googleId });
+    if (!user) user = await User.findOne({ email });
+
+    if (user) {
+      if (user.status !== 'active') throw new Error('This account is not available for sign-in.');
+      if (user.googleId && user.googleId !== profile.googleId) {
+        throw new Error('This email is already linked to another Google account.');
+      }
+      user.googleId = profile.googleId;
+      user.oauthProvider = 'google';
+      user.emailVerified = true;
+      if (!user.profilePicture && profile.profilePicture) user.profilePicture = profile.profilePicture;
+      await user.save();
+    } else {
+      user = await User.create({
+        email,
+        password: crypto.randomBytes(32).toString('base64url'),
+        firstName: profile.firstName || 'Google',
+        lastName: profile.lastName || 'User',
+        profilePicture: profile.profilePicture || null,
+        role: 'client',
+        emailVerified: true,
+        googleId: profile.googleId,
+        oauthProvider: 'google',
+      });
+    }
+
+    const userObject = user.toObject();
+    delete userObject.password;
+    return {
+      user: userObject,
+      accessToken: this.generateAccessToken(user),
+      refreshToken: this.generateRefreshToken(user),
+    };
+  }
   
   /**
    * Refresh access token

@@ -27,3 +27,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local isolated portfolio demo data and generated credentials
+backend/.env.demo
+backend/.demo-credentials.json
+.demo-data/
+frontend/browser-artifacts/

@@ -8,6 +8,7 @@ import paymentService from './payment.service.js';
 import { createPaymentIntentSchema, refundPaymentSchema } from './payment.validation.js';
 import Transaction from '../../models/Transaction.js';
 import Booking from '../../models/Booking.js';
+import config from '../../config/environment.js';
 
 /**
  * @route   POST /api/v1/payments/create-intent
@@ -16,6 +17,9 @@ import Booking from '../../models/Booking.js';
  */
 export const createPaymentIntent = async (req, res, next) => {
   try {
+    if (config.demoMode) {
+      return res.status(403).json({ success: false, code: 'DEMO_PAYMENTS_DISABLED', message: 'Live checkout is disabled in the fictional demo environment.' });
+    }
     // Validate request
     const { error, value } = createPaymentIntentSchema.validate(req.body);
     if (error) {
@@ -83,6 +87,9 @@ export const getPaymentStatus = async (req, res, next) => {
  */
 export const refundPayment = async (req, res, next) => {
   try {
+    if (config.demoMode) {
+      return res.status(403).json({ success: false, code: 'DEMO_PAYMENTS_DISABLED', message: 'Refunds are disabled in the fictional demo environment.' });
+    }
     // Validate request
     const { error, value } = refundPaymentSchema.validate(req.body);
     if (error) {
@@ -261,6 +268,7 @@ export const listPayments = async (req, res, next) => {
         platformFee: txn.fees?.platformFee || 0,
         processingFee: txn.fees?.paymentProcessingFee || 0,
         expertPayout: txn.netAmount,
+        demoRecord: txn.metadata?.demoRecord === true,
         status: txn.status,
         refundStatus: txn.refund?.refundedAmount ? (txn.refund.refundedAmount === txn.amount ? 'full' : 'partial') : null,
         refundAmount: txn.refund?.refundedAmount,

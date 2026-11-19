@@ -274,7 +274,7 @@ reviewSchema.virtual('averageDetailedRating').get(function() {
 });
 
 // Pre-save middleware
-reviewSchema.pre('save', async function(next) {
+reviewSchema.pre('save', async function() {
   // Calculate sentiment based on rating
   if (this.isModified('rating')) {
     if (this.rating >= 4) {
@@ -290,8 +290,6 @@ reviewSchema.pre('save', async function(next) {
   if (this.isNew && this.verified) {
     this.status = 'approved';
   }
-
-  next();
 });
 
 // Post-save middleware: Update expert and service ratings

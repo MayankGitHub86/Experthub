@@ -13,7 +13,9 @@
     "backend:dev": "cd backend && npm run dev",
     "backend:test": "cd backend && npm test",
     "dev": "echo 'Run frontend and backend separately:\\n  - Frontend: npm run frontend:dev\\n  - Backend: npm run backend:start'",
-    "build": "npm run frontend:build"
+    "build": "npm run frontend:build",
+    "demo": "node scripts/start-demo.mjs",
+    "demo:reset": "node scripts/reset-demo.mjs"
   },
   "workspaces": [
     "frontend",

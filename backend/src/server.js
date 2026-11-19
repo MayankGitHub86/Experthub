@@ -232,7 +232,7 @@ const startServer = async () => {
     startCleanupScheduler();
     
     // Start HTTP server
-    httpServer.listen(PORT, () => {
+    const onListening = () => {
       logger.info(`✅ Server running on port ${PORT}`, {
         environment: config.env,
         port: PORT,
@@ -240,7 +240,9 @@ const startServer = async () => {
       });
       logger.info(`📋 Health check: ${config.baseUrl}/health`);
       logger.info(`🔐 Auth API: ${config.baseUrl}/api/v1/auth`);
-    });
+    };
+    if (config.demoMode) httpServer.listen(PORT, '127.0.0.1', onListening);
+    else httpServer.listen(PORT, onListening);
   } catch (error) {
     logger.error('❌ Server startup failed:', error);
     process.exit(1);

@@ -37,6 +37,7 @@ import authAPI from './api/auth.js';
 
 
 export default function App() {
+  const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true';
   const [activeTab, setActiveTab] = useState('dashboard');
   const [theme, setTheme] = useState('light'); // default to light to showcase the new MetricFlow white mode or toggle
   const [currentUser, setCurrentUser] = useState(null);
@@ -45,6 +46,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState('login');
+  const [googleAuthError, setGoogleAuthError] = useState('');
   const [postAuthDestination, setPostAuthDestination] = useState(null);
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
 
@@ -57,6 +59,7 @@ export default function App() {
   const [selectedExpertForProfile, setSelectedExpertForProfile] = useState(null);
   const [bookingTarget, setBookingTarget] = useState(null);
   const [checkoutTarget, setCheckoutTarget] = useState(null);
+  const [demoPaymentNotice, setDemoPaymentNotice] = useState(false);
   const [activeChatExpert, setActiveChatExpert] = useState(null);
   const [activeChatBooking, setActiveChatBooking] = useState(null);
   const [adminPaymentSummary, setAdminPaymentSummary] = useState({ records: [], total: 0, loading: true, error: '' });
@@ -66,8 +69,28 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     const hydrateSession = async () => {
-      localStorage.removeItem('refreshToken');
       localStorage.removeItem('user');
+      const oauthParams = new URLSearchParams(window.location.hash.slice(1));
+      const accessToken = oauthParams.get('access_token');
+      const googleError = new URLSearchParams(window.location.search).get('google_error');
+      if (accessToken) {
+        localStorage.setItem('accessToken', accessToken);
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+      }
+      const googleErrors = {
+        not_configured: 'Google sign-in is not configured on this server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, then restart the backend.',
+        state_invalid: 'Google sign-in could not validate this login attempt. Start again from the sign-in window.',
+        session_expired: 'Google sign-in expired before it completed. Please try again.',
+        cancelled: 'Google sign-in was cancelled.',
+        provider_error: 'Google could not complete sign-in. Check the OAuth client and redirect URI configuration.',
+        verification_failed: 'Google sign-in could not verify your identity. Please try again.',
+      };
+      if (googleError) {
+        setGoogleAuthError(googleErrors[googleError] || googleErrors.verification_failed);
+        setAuthMode('login');
+        setIsAuthOpen(true);
+        window.history.replaceState(null, '', window.location.pathname);
+      }
       try {
         const token = localStorage.getItem('accessToken');
         if (token) {
@@ -119,6 +142,11 @@ export default function App() {
   // Alias used by BookingModal's onProceedToPayment prop
   const handleProceedToPayment = (bookingData) => {
     setBookingTarget(null);
+    if (isDemoMode) {
+      setCheckoutTarget(null);
+      setDemoPaymentNotice(true);
+      return;
+    }
     setCheckoutTarget(bookingData);
   };
 
@@ -139,6 +167,7 @@ export default function App() {
   };
 
   const handleLoginSuccess = (user) => {
+    setGoogleAuthError('');
     setCurrentUser(user);
     setUserRole(user.role);
     setIsAuthenticated(true);
@@ -161,7 +190,8 @@ export default function App() {
 
   if (!isAuthenticated) {
     return (
-      <div className="landing-root">
+      <div className={`landing-root${isDemoMode ? ' demo-mode-active' : ''}`}>
+        {isDemoMode && <div className="demo-mode-banner">DEMO ENVIRONMENT · Fictional people and records · Live checkout disabled</div>}
         <LandingPage 
           onLogin={() => {
             setAuthMode('login');
@@ -194,6 +224,8 @@ export default function App() {
           initialMode={authMode}
           onClose={() => setIsAuthOpen(false)}
           onAuthenticate={handleLoginSuccess}
+          initialError={googleAuthError}
+          demoMode={import.meta.env.VITE_DEMO_MODE === 'true'}
         />
       </div>
     );
@@ -201,7 +233,8 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="app-container">
+      <div className={`app-container${isDemoMode ? ' demo-mode-active' : ''}`}>
+      {isDemoMode && <div className="demo-mode-banner">DEMO ENVIRONMENT · Fictional people and records · Live checkout disabled</div>}
       {/* Sidebar */}
       <Sidebar 
         activeTab={activeTab} 
@@ -399,6 +432,15 @@ export default function App() {
           onClose={() => setCheckoutTarget(null)}
           onBookingSuccess={handleBookingSuccess}
         />
+      )}
+      {demoPaymentNotice && (
+        <div className="modal-overlay" role="presentation">
+          <section className="modal-box demo-checkout-notice" role="dialog" aria-modal="true" aria-labelledby="demo-checkout-title">
+            <h2 id="demo-checkout-title">Demo booking saved</h2>
+            <p>This fictional demo does not create Stripe PaymentIntents or move money. The booking remains unpaid.</p>
+            <button type="button" className="btn-pro" onClick={() => setDemoPaymentNotice(false)}>Continue exploring</button>
+          </section>
+        </div>
       )}
       </Suspense>
     </div>

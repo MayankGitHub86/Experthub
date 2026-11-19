@@ -45,7 +45,7 @@ export default function ClientPortal({ theme, onBook, onBrowseExperts, onViewPro
     loadClientData();
   }, []);
 
-  const paidBookings = myBookings.filter((booking) => Boolean(booking.payment?.paidAt) || booking.status === 'paid' || booking.status === 'completed');
+  const paidBookings = myBookings.filter((booking) => Boolean(booking.payment?.paidAt) || booking.status === 'paid');
   const totalSpentByCurrency = new Map();
   paidBookings.forEach((booking) => {
     const currency = String(booking.pricing?.currency || 'USD').toUpperCase();
@@ -67,7 +67,7 @@ export default function ClientPortal({ theme, onBook, onBrowseExperts, onViewPro
   const featuredExperts = expertsList.slice(0, 3);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+    <div className="client-portal" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       {/* Client Welcome Hero */}
       <div style={{
         display: 'flex',
@@ -137,7 +137,7 @@ export default function ClientPortal({ theme, onBook, onBrowseExperts, onViewPro
       </div>
 
       {/* Main 2-Column Layout */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+      <div className="client-portal-sections" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
         {/* My Consultations */}
         <div style={{ padding: '24px', borderRadius: '14px', backgroundColor: 'var(--surface-card)', border: '1px solid var(--border-subtle)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>

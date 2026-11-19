@@ -324,7 +324,7 @@ serviceSchema.virtual('pricePerHour').get(function() {
 });
 
 // Pre-save middleware
-serviceSchema.pre('save', function(next) {
+serviceSchema.pre('save', function() {
   // Generate short description from description if not provided
   if (!this.shortDescription && this.description) {
     this.shortDescription = this.description.substring(0, 197) + '...';

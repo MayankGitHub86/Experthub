@@ -19,7 +19,7 @@ import User from '../../models/User.js';
 import { logger } from '../../utils/logger.js';
 import StripeAdapter from '../../utils/stripe.adapter.js';
 
-const stripeClient = new stripe(config.stripe.secretKey);
+const stripeClient = config.stripe.secretKey ? new stripe(config.stripe.secretKey) : null;
 
 class PaymentService {
   constructor(stripeAdapter = null) {
@@ -369,6 +369,7 @@ class PaymentService {
    * @returns {object} Updated Transaction and Booking
    */
   async refundPayment(bookingId, amountCents = null, reason = 'Customer requested') {
+    if (!stripeClient) throw new AppError('Stripe is not configured for this environment.', 503);
     // Fetch booking
     const booking = await Booking.findById(bookingId)
       .populate('payment.transactionId');
@@ -466,6 +467,7 @@ class PaymentService {
    * @returns {string} Stripe customer ID
    */
   async _getOrCreateStripeCustomer(user) {
+    if (!stripeClient) throw new AppError('Stripe is not configured for this environment.', 503);
     try {
       // Search for existing customer
       const customers = await stripeClient.customers.list({
@@ -504,6 +506,7 @@ class PaymentService {
    * @returns {object} Payment status details
    */
   async getPaymentStatus(paymentIntentId) {
+    if (!stripeClient) throw new AppError('Stripe is not configured for this environment.', 503);
     try {
       const paymentIntent = await stripeClient.paymentIntents.retrieve(paymentIntentId);
       return {

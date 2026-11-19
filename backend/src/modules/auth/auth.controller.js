@@ -1,5 +1,8 @@
 import authService from './auth.service.js';
 import { logger } from '../../utils/logger.js';
+import config from '../../config/environment.js';
+import { randomBytes, createHash } from 'crypto';
+import { safeEqual, verifyGoogleIdToken } from './google-oauth.js';
 
 /**
  * Authentication Controller
@@ -8,6 +11,97 @@ import { logger } from '../../utils/logger.js';
  */
 
 class AuthController {
+  googleLogin = (req, res) => {
+    if (!config.google.clientId || !config.google.clientSecret) {
+      const returnUrl = new URL(config.frontendUrl);
+      returnUrl.searchParams.set('google_error', 'not_configured');
+      return res.redirect(returnUrl.toString());
+    }
+
+    const state = randomBytes(32).toString('base64url');
+    const nonce = randomBytes(32).toString('base64url');
+    const codeVerifier = randomBytes(48).toString('base64url');
+    const cookieOptions = {
+      httpOnly: true,
+      secure: config.isProduction,
+      sameSite: 'lax',
+      path: '/api/v1/auth/google',
+      maxAge: 10 * 60 * 1000,
+    };
+    res.cookie('googleOAuthState', state, cookieOptions);
+    res.cookie('googleOAuthNonce', nonce, cookieOptions);
+    res.cookie('googleOAuthVerifier', codeVerifier, cookieOptions);
+
+    const params = new URLSearchParams({
+      client_id: config.google.clientId,
+      redirect_uri: config.google.redirectUri,
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      nonce,
+      code_challenge: createHash('sha256').update(codeVerifier).digest('base64url'),
+      code_challenge_method: 'S256',
+      prompt: 'select_account',
+    });
+    return res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+  }
+
+  googleCallback = async (req, res) => {
+    const clearOAuthCookies = () => {
+      const options = { httpOnly: true, secure: config.isProduction, sameSite: 'lax', path: '/api/v1/auth/google' };
+      ['googleOAuthState', 'googleOAuthNonce', 'googleOAuthVerifier'].forEach((name) => res.clearCookie(name, options));
+    };
+    const finishWithError = (code) => {
+      clearOAuthCookies();
+      const returnUrl = new URL(config.frontendUrl);
+      returnUrl.searchParams.set('google_error', code);
+      return res.redirect(returnUrl.toString());
+    };
+
+    if (req.query.error) return finishWithError(req.query.error === 'access_denied' ? 'cancelled' : 'provider_error');
+    const { code, state } = req.query;
+    if (!safeEqual(state, req.cookies?.googleOAuthState)) return finishWithError('state_invalid');
+    if (!code || !req.cookies?.googleOAuthNonce || !req.cookies?.googleOAuthVerifier) return finishWithError('session_expired');
+
+    try {
+      const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code: String(code),
+          client_id: config.google.clientId,
+          client_secret: config.google.clientSecret,
+          redirect_uri: config.google.redirectUri,
+          grant_type: 'authorization_code',
+          code_verifier: req.cookies.googleOAuthVerifier,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!tokenResponse.ok) return finishWithError('provider_error');
+      const tokenPayload = await tokenResponse.json();
+      const profile = await verifyGoogleIdToken(tokenPayload.id_token, {
+        clientId: config.google.clientId,
+        nonce: req.cookies.googleOAuthNonce,
+      });
+      const result = await authService.loginWithGoogle(profile);
+
+      res.cookie('refreshToken', result.refreshToken, {
+        httpOnly: true,
+        secure: config.isProduction,
+        sameSite: 'lax',
+        path: '/api/v1/auth',
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+      clearOAuthCookies();
+      const returnUrl = new URL(config.frontendUrl);
+      returnUrl.hash = new URLSearchParams({ access_token: result.accessToken }).toString();
+      return res.redirect(returnUrl.toString());
+    } catch (error) {
+      logger.warn('Google sign-in failed', { reason: error?.message?.includes('not available') ? 'account_unavailable' : 'identity_verification_failed' });
+      return finishWithError('verification_failed');
+    }
+  }
+
   /**
    * Register new user
    * POST /api/v1/auth/register

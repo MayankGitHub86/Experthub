@@ -347,6 +347,12 @@ export default function SalesView() {
         </form>
       </div>
 
+      {import.meta.env.VITE_DEMO_MODE === 'true' && (
+        <div className="demo-ledger-indicator" role="status">
+          DEMO DATA — FICTIONAL TRANSACTIONS. These records are synthetic and are not Stripe settlements.
+        </div>
+      )}
+
       {/* Error Banner */}
       {error && (
         <div style={{
@@ -456,6 +462,7 @@ export default function SalesView() {
                         }}>
                           {p.status || 'Pending'}
                         </span>
+                        {p.demoRecord && <span className="demo-record-badge">DEMO</span>}
                       </td>
                       <td style={{ padding: '14px 16px' }}>
                         <button

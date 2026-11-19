@@ -1,5 +1,7 @@
 import client from './client.js';
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001/api/v1').replace(/\/+$/, '');
+
 /**
  * Authentication API
  * 
@@ -7,6 +9,7 @@ import client from './client.js';
  */
 
 export const authAPI = {
+  googleAuthUrl: () => `${API_BASE_URL}/auth/google`,
   /**
    * Register new user
    */

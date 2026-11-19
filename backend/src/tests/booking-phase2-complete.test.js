@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import app from '../app.js';
 import { User, Expert, Service, ReservationUnit, BookingHold, Booking } from '../models/index.js';
 import authService from '../modules/auth/auth.service.js';
+import config from '../config/environment.js';
 
 describe('Phase 2 Booking Engine - Complete Transactional Test Suite', () => {
   let clientUser;
@@ -34,8 +35,7 @@ describe('Phase 2 Booking Engine - Complete Transactional Test Suite', () => {
       }
       
       // Connect to test database
-      const testDbUri = 'mongodb://localhost:27017/experthub_test?replicaSet=rs0&retryWrites=true&w=majority';
-      await mongoose.connect(testDbUri);
+      await mongoose.connect(config.mongodb.uri);
       console.log(`Connected to test database: ${mongoose.connection.name}`);
     }
     

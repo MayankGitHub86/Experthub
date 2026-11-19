@@ -13,6 +13,15 @@ class StripeAdapter {
     this.stripeClient = stripeClient;
   }
 
+  getClient() {
+    if (!this.stripeClient) {
+      const error = new Error('Stripe is not configured for this environment.');
+      error.statusCode = 503;
+      throw error;
+    }
+    return this.stripeClient;
+  }
+
   /**
    * Create a v2 connected account
    * 
@@ -20,7 +29,7 @@ class StripeAdapter {
    * @returns {Promise<object>} Created account with id, configuration, requirements
    */
   async createAccount(accountData) {
-    return this.stripeClient.rawRequest(
+    return this.getClient().rawRequest(
       'POST',
       '/v2/core/accounts',
       accountData
@@ -35,7 +44,7 @@ class StripeAdapter {
    * @returns {Promise<object>} Account object
    */
   async retrieveAccount(accountId, options = {}) {
-    return this.stripeClient.rawRequest(
+    return this.getClient().rawRequest(
       'GET',
       `/v2/core/accounts/${accountId}`,
       {},
@@ -51,7 +60,7 @@ class StripeAdapter {
    * @returns {Promise<object>} Account link with URL and expiration
    */
   async createAccountLink(accountId, options = {}) {
-    return this.stripeClient.accountLinks.create({
+    return this.getClient().accountLinks.create({
       account: accountId,
       ...options
     });
@@ -65,7 +74,7 @@ class StripeAdapter {
    * @returns {Promise<object>} PaymentIntent object
    */
   async createPaymentIntent(params, options = {}) {
-    return this.stripeClient.paymentIntents.create(params, options);
+    return this.getClient().paymentIntents.create(params, options);
   }
 
   /**
@@ -75,7 +84,7 @@ class StripeAdapter {
    * @returns {Promise<object>} PaymentIntent object
    */
   async retrievePaymentIntent(paymentIntentId) {
-    return this.stripeClient.paymentIntents.retrieve(paymentIntentId);
+    return this.getClient().paymentIntents.retrieve(paymentIntentId);
   }
 
   /**
@@ -86,7 +95,7 @@ class StripeAdapter {
    * @returns {Promise<object>} Confirmed PaymentIntent
    */
   async confirmPaymentIntent(paymentIntentId, params = {}) {
-    return this.stripeClient.paymentIntents.confirm(paymentIntentId, params);
+    return this.getClient().paymentIntents.confirm(paymentIntentId, params);
   }
 }
 

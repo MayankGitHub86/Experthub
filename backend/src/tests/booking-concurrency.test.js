@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import app from '../app.js';
 import { User, Expert, Service, ReservationUnit, BookingHold, Booking } from '../models/index.js';
 import authService from '../modules/auth/auth.service.js';
+import config from '../config/environment.js';
 
 describe('Booking Concurrency and Atomic Reservation Tests', () => {
   let authToken;
@@ -20,8 +21,7 @@ describe('Booking Concurrency and Atomic Reservation Tests', () => {
         await mongoose.disconnect();
       }
       
-      const testDbUri = 'mongodb://localhost:27017/experthub_test?replicaSet=rs0&retryWrites=true&w=majority';
-      await mongoose.connect(testDbUri);
+      await mongoose.connect(config.mongodb.uri);
     }
 
     // FULL database flush to ensure complete isolation from other test suites

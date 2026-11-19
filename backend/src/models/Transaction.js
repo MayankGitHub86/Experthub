@@ -170,6 +170,10 @@ const transactionSchema = new mongoose.Schema({
       type: String,
       enum: ['web', 'mobile_app', 'api', 'admin', 'system']
     },
+    demoRecord: {
+      type: Boolean,
+      default: false,
+    },
     idempotencyKey: String  // Prevent duplicate transactions
   },
 
