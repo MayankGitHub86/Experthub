@@ -78,11 +78,16 @@ export default function App() {
         window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
       }
       const googleErrors = {
-        not_configured: 'Google sign-in is not configured on this server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, then restart the backend.',
-        state_invalid: 'Google sign-in could not validate this login attempt. Start again from the sign-in window.',
-        session_expired: 'Google sign-in expired before it completed. Please try again.',
+        not_configured: 'Google sign-in is not configured on this server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in backend/.env.',
+        state_invalid: 'Google sign-in could not validate this login attempt (state mismatch). Please try again.',
+        session_expired: 'Google sign-in session expired. Please try again.',
         cancelled: 'Google sign-in was cancelled.',
-        provider_error: 'Google could not complete sign-in. Check the OAuth client and redirect URI configuration.',
+        provider_error: 'Google OAuth provider error. Please check your OAuth client credentials and redirect URI.',
+        redirect_uri_mismatch: 'Redirect URI mismatch. In Google Cloud Console, ensure Authorized redirect URI matches backend callback.',
+        invalid_client: 'Invalid Google OAuth client credentials. Please check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in backend/.env.',
+        invalid_grant: 'Google authorization code expired or invalid. Please try signing in again.',
+        account_conflict: 'This email is already associated with another account.',
+        account_unavailable: 'This account is currently inactive or restricted.',
         verification_failed: 'Google sign-in could not verify your identity. Please try again.',
       };
       if (googleError) {

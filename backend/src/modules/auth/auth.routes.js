@@ -19,6 +19,7 @@ const router = express.Router();
  */
 
 // Public routes
+router.get('/config', authController.getAuthConfig);
 router.get('/google', authController.googleLogin);
 router.get('/google/callback', authController.googleCallback);
 router.post('/register', validateBody(registerSchema), authController.register);

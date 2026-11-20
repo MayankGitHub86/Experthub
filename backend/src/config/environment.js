@@ -34,9 +34,9 @@ const config = {
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
   demoMode: process.env.DEMO_MODE === 'true',
   google: {
-    clientId: process.env.GOOGLE_CLIENT_ID || '',
-    clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
-    redirectUri: process.env.GOOGLE_REDIRECT_URI || `${process.env.BASE_URL || 'http://localhost:3001'}/api/v1/auth/google/callback`,
+    clientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
+    clientSecret: (process.env.GOOGLE_CLIENT_SECRET || '').trim(),
+    redirectUri: (process.env.GOOGLE_REDIRECT_URI || `${process.env.BASE_URL || 'http://localhost:3001'}/api/v1/auth/google/callback`).trim(),
   },
 
   // Database

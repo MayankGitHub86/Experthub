@@ -9,6 +9,14 @@ const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:300
  */
 
 export const authAPI = {
+  getAuthConfig: async () => {
+    try {
+      const response = await client.get('/auth/config');
+      return response.data.data;
+    } catch {
+      return { google: { enabled: false } };
+    }
+  },
   googleAuthUrl: () => `${API_BASE_URL}/auth/google`,
   /**
    * Register new user

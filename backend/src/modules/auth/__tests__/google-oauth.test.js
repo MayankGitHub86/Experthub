@@ -76,4 +76,38 @@ describe('Google OpenID Connect', () => {
     config.google.clientId = prior.id;
     config.google.clientSecret = prior.secret;
   });
+
+  it('reports auth config with google enabled based on credentials presence', () => {
+    const prior = { id: config.google.clientId, secret: config.google.clientSecret };
+    config.google.clientId = '';
+    config.google.clientSecret = '';
+    const resNoCreds = { json: jest.fn() };
+    authController.getAuthConfig({}, resNoCreds);
+    expect(resNoCreds.json).toHaveBeenCalledWith({
+      status: 'success',
+      data: { google: { enabled: false } },
+    });
+
+    config.google.clientId = 'client-id';
+    config.google.clientSecret = 'client-secret';
+    const resWithCreds = { json: jest.fn() };
+    authController.getAuthConfig({}, resWithCreds);
+    expect(resWithCreds.json).toHaveBeenCalledWith({
+      status: 'success',
+      data: { google: { enabled: true } },
+    });
+
+    config.google.clientId = prior.id;
+    config.google.clientSecret = prior.secret;
+  });
+
+  it('handles provider error and state mismatch safely without crashing', async () => {
+    const res = { redirect: jest.fn(), clearCookie: jest.fn() };
+    await authController.googleCallback({ query: { error: 'access_denied' } }, res);
+    expect(res.redirect).toHaveBeenCalledWith(expect.stringContaining('google_error=cancelled'));
+
+    const resMismatch = { redirect: jest.fn(), clearCookie: jest.fn(), cookies: { googleOAuthState: 'expected' } };
+    await authController.googleCallback({ query: { state: 'tampered', code: 'test' } }, resMismatch);
+    expect(resMismatch.redirect).toHaveBeenCalledWith(expect.stringContaining('google_error=state_invalid'));
+  });
 });

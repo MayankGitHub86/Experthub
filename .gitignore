@@ -33,3 +33,4 @@ backend/.env.demo
 backend/.demo-credentials.json
 .demo-data/
 frontend/browser-artifacts/
+test-results/
