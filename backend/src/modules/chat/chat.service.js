@@ -18,7 +18,7 @@ class ChatService {
     }
 
     try {
-      const decoded = jwt.default.verify(token, config.jwtSecret);
+      const decoded = jwt.default.verify(token, config.jwt.secret);
       return decoded;
     } catch (error) {
       throw new AppError('Invalid or expired token', 401);

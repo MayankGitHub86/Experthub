@@ -139,15 +139,17 @@ io.on('connection', (socket) => {
     }
   });
   
-  // Handle typing indicators
+  // Handle typing indicators (only for rooms the user has joined)
   socket.on('typing', ({ conversationId }) => {
-    socket.to(`conversation:${conversationId}`).emit('user_typing', { 
+    if (!conversationId || !socket.rooms.has(`conversation:${conversationId}`)) return;
+    socket.to(`conversation:${conversationId}`).emit('user_typing', {
       user: socket.user.firstName + ' ' + socket.user.lastName,
     });
   });
-  
+
   socket.on('stop_typing', ({ conversationId }) => {
-    socket.to(`conversation:${conversationId}`).emit('user_stop_typing', { 
+    if (!conversationId || !socket.rooms.has(`conversation:${conversationId}`)) return;
+    socket.to(`conversation:${conversationId}`).emit('user_stop_typing', {
       user: socket.user.firstName + ' ' + socket.user.lastName,
     });
   });
@@ -185,12 +187,14 @@ io.on('connection', (socket) => {
  * Start expiration cleanup scheduler
  * Runs every 30 seconds to cleanup expired holds and reservation units
  */
+let cleanupIntervalId = null;
+
 const startCleanupScheduler = () => {
   const CLEANUP_INTERVAL = 30 * 1000; // 30 seconds
   
   logger.info('🧹 Starting expiration cleanup scheduler');
   
-  setInterval(async () => {
+  cleanupIntervalId = setInterval(async () => {
     try {
       // Clean up expired reservation units (transitions held → released)
       const unitsReleased = await ReservationUnit.cleanupExpired();
@@ -262,13 +266,27 @@ process.on('unhandledRejection', (reason, promise) => {
 });
 
 // Graceful shutdown
-process.on('SIGTERM', () => {
-  logger.info('SIGTERM received, shutting down gracefully');
-  httpServer.close(() => {
-    logger.info('Server closed');
+const gracefulShutdown = async (signal) => {
+  logger.info(`${signal} received, shutting down gracefully`);
+  if (cleanupIntervalId) {
+    clearInterval(cleanupIntervalId);
+    cleanupIntervalId = null;
+  }
+  io.close(() => {
+    logger.info('Socket.io server closed');
+  });
+  httpServer.close(async () => {
+    logger.info('HTTP server closed');
+    try {
+      const { closeDB } = await import('./config/database.js');
+      await closeDB();
+    } catch {}
     process.exit(0);
   });
-});
+};
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
 // Start the server
 startServer();
