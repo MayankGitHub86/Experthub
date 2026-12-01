@@ -34,28 +34,79 @@ jobs:
     environment: staging
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-node@v4
         with:
-          name: experthub-release-${{ github.sha }}
-          path: release-bundle
+          node-version: 22
+          cache: npm
+      - run: npm ci
 
-      - name: Validate Staging Prerequisites & Deploy
+      - name: Check Staging Hosting Configuration
+        id: check-config
         env:
           STAGING_API_URL: ${{ vars.STAGING_API_URL }}
           STAGING_FRONTEND_URL: ${{ vars.STAGING_FRONTEND_URL }}
-          STAGING_DEPLOY_WEBHOOK: ${{ secrets.STAGING_DEPLOY_WEBHOOK }}
         run: |
-          echo "Staging target API: ${STAGING_API_URL:-not-configured}"
-          echo "Staging target Frontend: ${STAGING_FRONTEND_URL:-not-configured}"
           if [ -z "$STAGING_API_URL" ] || [ -z "$STAGING_FRONTEND_URL" ]; then
-            echo "::notice::Staging hosting variables (vars.STAGING_API_URL / vars.STAGING_FRONTEND_URL) are not configured yet. Staging deployment is BLOCKED on hosting provider setup."
-            exit 0
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Staging deployment BLOCKED: vars.STAGING_API_URL and vars.STAGING_FRONTEND_URL are not configured in GitHub Environment 'staging'. See docs/STAGING_DEPLOYMENT_GUIDE.md."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
-          if [ -n "$STAGING_DEPLOY_WEBHOOK" ]; then
-            curl -sf -X POST "$STAGING_DEPLOY_WEBHOOK" -H "Content-Type: application/json" -d "{\"sha\":\"${{ github.sha }}\"}"
-            sleep 10
-          fi
+
+      - name: Trigger Backend Staging Deploy (Render)
+        if: steps.check-config.outputs.configured == 'true' && secrets.STAGING_DEPLOY_WEBHOOK != ''
+        env:
+          STAGING_DEPLOY_WEBHOOK: ${{ secrets.STAGING_DEPLOY_WEBHOOK }}
+          STAGING_API_URL: ${{ vars.STAGING_API_URL }}
+        run: |
+          curl -sf -X POST "$STAGING_DEPLOY_WEBHOOK" -H "Content-Type: application/json" -d "{\"sha\":\"${{ github.sha }}\"}"
+          for i in $(seq 1 24); do
+            if curl -sf "${STAGING_API_URL}/ready" >/dev/null; then
+              echo "Staging backend ready"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Staging backend did not become ready in time"
+          exit 1
+
+      - name: Deploy Frontend to Vercel Staging
+        if: steps.check-config.outputs.configured == 'true' && secrets.VERCEL_TOKEN != ''
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          cd frontend
+          npx vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx vercel build --prod --token="$VERCEL_TOKEN"
+          npx vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - name: Verify Live Staging Health, Auth Config & Frontend
+        if: steps.check-config.outputs.configured == 'true'
+        env:
+          STAGING_API_URL: ${{ vars.STAGING_API_URL }}
+          STAGING_FRONTEND_URL: ${{ vars.STAGING_FRONTEND_URL }}
+        run: |
           curl -sf "${STAGING_API_URL}/health"
           curl -sf "${STAGING_API_URL}/ready"
           curl -sf "${STAGING_API_URL}/api/v1/auth/config"
           curl -sf "${STAGING_FRONTEND_URL}" >/dev/null
+
+      - name: Run Playwright E2E Against Live Staging
+        if: steps.check-config.outputs.configured == 'true'
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ vars.STAGING_FRONTEND_URL }}
+          PLAYWRIGHT_API_URL: ${{ vars.STAGING_API_URL }}/api/v1
+        run: |
+          cd frontend
+          npx playwright install chromium
+          npx playwright test tests/role-journeys.spec.ts
+
+      - name: Upload Staging Playwright Artifacts
+        if: always() && steps.check-config.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-playwright-artifacts
+          path: frontend/browser-artifacts/
+          retention-days: 14
