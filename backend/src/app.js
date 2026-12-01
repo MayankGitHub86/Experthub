@@ -9,6 +9,8 @@ import { apiLimiter, authLimiter } from './middleware/rateLimiter.js';
 import { verifyStripeSignature } from './middleware/stripeWebhook.js';
 import { handleStripeEvent } from './modules/payments/payment.webhook.controller.js';
 import { isConnected } from './config/database.js';
+import { correlationIdMiddleware } from './middleware/correlationId.js';
+import mongoose from 'mongoose';
 
 // Import routes
 import authRoutes from './modules/auth/auth.routes.js';
@@ -54,7 +56,8 @@ app.use(cors({
   origin: config.cors.origin,
   credentials: config.cors.credentials,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+  exposedHeaders: ['X-Request-Id'],
 }));
 
 // ========================================
@@ -76,16 +79,10 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 
 // ========================================
-// Request Logging
+// Request Correlation & Latency Logging
 // ========================================
 
-app.use((req, res, next) => {
-  logger.info(`${req.method} ${req.path}`, {
-    ip: req.ip,
-    userAgent: req.get('user-agent'),
-  });
-  next();
-});
+app.use(correlationIdMiddleware);
 
 // ========================================
 // Health Check
@@ -100,14 +97,29 @@ app.get('/health', (req, res) => {
     uptime: process.uptime(),
     environment: config.env,
     database: isConnected() ? 'connected' : 'disconnected',
+    requestId: req.id,
   });
 });
 
-app.get('/ready', (req, res) => {
+app.get('/ready', async (req, res) => {
   const ready = isConnected();
-  res.status(ready ? 200 : 503).json({
-    status: ready ? 'ready' : 'not_ready',
-    database: ready ? 'connected' : 'disconnected',
+  let dbPingMs = null;
+  let dbHealthy = false;
+  if (ready && mongoose.connection?.db) {
+    try {
+      const t0 = process.hrtime.bigint();
+      await mongoose.connection.db.admin().ping();
+      dbPingMs = Math.round((Number(process.hrtime.bigint() - t0) / 1e6) * 100) / 100;
+      dbHealthy = true;
+    } catch {
+      dbHealthy = false;
+    }
+  }
+  res.status(dbHealthy ? 200 : 503).json({
+    status: dbHealthy ? 'ready' : 'not_ready',
+    database: dbHealthy ? 'connected' : 'disconnected',
+    dbPingMs,
+    requestId: req.id,
   });
 });
 

@@ -1,0 +1,191 @@
+name: PR Verification Pipeline
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-and-security-scan:
+    name: Secret Scan & Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for tracked .env or secret leaks
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.(local|production|staging)$)'; then
+            echo "ERROR: Environment file with potential secrets is tracked in git!"
+            exit 1
+          fi
+          if git grep -nE '(GOCSPX-[A-Za-z0-9_-]{10,}|sk_live_[A-Za-z0-9]{10,}|whsec_[A-Za-z0-9]{10,})' -- ':!*.example' ':!*.md' ':!*.test.js'; then
+            echo "ERROR: Potential live secret detected in tracked files!"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies (npm ci)
+        run: npm ci
+
+      - name: Run npm audit (high/critical)
+        run: npm audit --audit-level=high || echo "::warning::High/critical vulnerabilities found — review npm audit output"
+
+  frontend-checks:
+    name: Frontend Lint, Unit Tests & Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies (npm ci)
+        run: npm ci
+
+      - name: Lint frontend
+        run: npm run frontend:lint
+
+      - name: Run frontend unit tests (Vitest)
+        run: cd frontend && npm test
+
+      - name: Build frontend production bundle
+        run: npm run frontend:build
+
+      - name: Upload frontend build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 7
+
+  backend-tests:
+    name: Backend Unit, Integration & Replica-Set Transaction Tests
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --entrypoint "mongod"
+        # Start single-node replica set for transaction tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Start isolated MongoDB rs0 replica set
+        run: |
+          docker rm -f experthub-ci-mongo || true
+          docker run -d --name experthub-ci-mongo -p 27018:27017 mongo:8.0 --replSet rs0 --bind_ip_all
+          for i in $(seq 1 30); do
+            if docker exec experthub-ci-mongo mongosh --quiet --eval "db.adminCommand('ping').ok" | grep -q 1; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec experthub-ci-mongo mongosh --quiet --eval "rs.initiate({_id: 'rs0', members: [{_id: 0, host: '127.0.0.1:27018'}]})"
+          for i in $(seq 1 30); do
+            if docker exec experthub-ci-mongo mongosh --quiet --eval "rs.isMaster().ismaster" | grep -q true; then
+              echo "MongoDB rs0 PRIMARY ready"
+              break
+            fi
+            sleep 1
+          done
+
+      - name: Install dependencies (npm ci)
+        run: npm ci
+
+      - name: Verify backend module syntax
+        run: node --check backend/src/server.js && node --check backend/src/app.js
+
+      - name: Run backend test suite against isolated rs0
+        env:
+          NODE_ENV: test
+          MONGODB_URI: mongodb://127.0.0.1:27018/experthub_ci_test?replicaSet=rs0&directConnection=true&retryWrites=true&w=majority
+          JWT_SECRET: ci-test-jwt-secret-key-at-least-32-chars
+          JWT_REFRESH_SECRET: ci-test-refresh-secret-key-at-least-32-chars
+          STRIPE_SECRET_KEY: sk_test_ci_dummy
+          STRIPE_WEBHOOK_SECRET: whsec_ci_dummy
+          CORS_ORIGIN: http://127.0.0.1:5173
+          FRONTEND_URL: http://127.0.0.1:5173
+          BASE_URL: http://127.0.0.1:3001
+        run: npm run backend:test
+
+  e2e-playwright:
+    name: Playwright E2E Verification
+    needs: [frontend-checks, backend-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Start isolated MongoDB rs0 for E2E
+        run: |
+          docker run -d --name experthub-e2e-mongo -p 27017:27017 mongo:8.0 --replSet rs0 --bind_ip_all
+          for i in $(seq 1 30); do
+            if docker exec experthub-e2e-mongo mongosh --quiet --eval "db.adminCommand('ping').ok" | grep -q 1; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec experthub-e2e-mongo mongosh --quiet --eval "rs.initiate({_id: 'rs0', members: [{_id: 0, host: '127.0.0.1:27017'}]})"
+          sleep 3
+
+      - name: Install dependencies (npm ci)
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: cd frontend && npx playwright install chromium
+
+      - name: Start backend & frontend and run Playwright
+        env:
+          NODE_ENV: development
+          PORT: 3001
+          MONGODB_URI: mongodb://127.0.0.1:27017/experthub_e2e?replicaSet=rs0&directConnection=true&retryWrites=true&w=majority
+          JWT_SECRET: ci-e2e-jwt-secret-key-at-least-32-chars
+          JWT_REFRESH_SECRET: ci-e2e-refresh-secret-key-at-least-32-chars
+          CORS_ORIGIN: http://127.0.0.1:5173
+          FRONTEND_URL: http://127.0.0.1:5173
+          BASE_URL: http://127.0.0.1:3001
+        run: |
+          (cd backend && npm start) &
+          BACKEND_PID=$!
+          (cd frontend && npm run dev -- --host 127.0.0.1 --port 5173 --strictPort) &
+          FRONTEND_PID=$!
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3001/ready && curl -sf http://127.0.0.1:5173 >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          cd frontend && npx playwright test
+          STATUS=$?
+          kill $BACKEND_PID $FRONTEND_PID || true
+          exit $STATUS
+
+      - name: Upload Playwright artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: frontend/browser-artifacts/
+          retention-days: 7

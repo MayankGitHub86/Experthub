@@ -5,7 +5,11 @@ import AuthModal from '../components/auth/AuthModal.jsx';
 import authAPI from '../api/auth.js';
 
 vi.mock('../api/auth.js', () => ({
-  default: { login: vi.fn(), register: vi.fn() },
+  default: {
+    login: vi.fn(),
+    register: vi.fn(),
+    getAuthConfig: vi.fn().mockResolvedValue({ google: { enabled: false } }),
+  },
 }));
 
 describe('authentication modal', () => {

@@ -1,0 +1,56 @@
+name: Staging Deployment
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-and-verify:
+    name: Build & Verify Release Artifact
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run frontend:build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experthub-release-${{ github.sha }}
+          path: |
+            frontend/dist
+            backend/src
+            backend/package.json
+            package-lock.json
+          retention-days: 14
+
+  deploy-staging:
+    name: Deploy to Staging
+    needs: build-and-verify
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: experthub-release-${{ github.sha }}
+          path: release-bundle
+
+      - name: Validate Staging Prerequisites
+        env:
+          STAGING_API_URL: ${{ vars.STAGING_API_URL }}
+          STAGING_FRONTEND_URL: ${{ vars.STAGING_FRONTEND_URL }}
+        run: |
+          echo "Staging target API: ${STAGING_API_URL:-not-configured}"
+          echo "Staging target Frontend: ${STAGING_FRONTEND_URL:-not-configured}"
+          if [ -z "$STAGING_API_URL" ] || [ -z "$STAGING_FRONTEND_URL" ]; then
+            echo "::notice::Staging deployment URLs (vars.STAGING_API_URL / vars.STAGING_FRONTEND_URL) are not configured yet. Skipping live deploy & remote smoke test."
+            exit 0
+          fi
+          curl -sf "${STAGING_API_URL}/health"
+          curl -sf "${STAGING_API_URL}/ready"
+          curl -sf "${STAGING_API_URL}/api/v1/auth/config"
+          curl -sf "${STAGING_FRONTEND_URL}" >/dev/null

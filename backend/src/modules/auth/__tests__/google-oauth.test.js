@@ -41,7 +41,9 @@ describe('Google OpenID Connect', () => {
     await expect(verifyGoogleIdToken(createIdToken(base), { clientId: 'demo-client-id', nonce: 'wrong', fetchImpl: fetchKeys })).rejects.toThrow(/could not verify/i);
     await expect(verifyGoogleIdToken(createIdToken({ ...base, email_verified: false }), { clientId: 'demo-client-id', nonce: 'n', fetchImpl: fetchKeys })).rejects.toThrow(/could not verify/i);
     await expect(verifyGoogleIdToken(createIdToken(base), { clientId: 'another-client-id', nonce: 'n', fetchImpl: fetchKeys })).rejects.toThrow(/could not verify/i);
-    const token = createIdToken(base).replace(/.$/, 'x');
+    const parts = createIdToken(base).split('.');
+    parts[2] = parts[2].slice(0, 10) + (parts[2][10] === 'A' ? 'B' : 'A') + parts[2].slice(11);
+    const token = parts.join('.');
     await expect(verifyGoogleIdToken(token, { clientId: 'demo-client-id', nonce: 'n', fetchImpl: fetchKeys })).rejects.toThrow(/could not verify/i);
   });
 

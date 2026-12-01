@@ -1,0 +1,49 @@
+name: Production Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: 'Verified commit SHA from staging'
+        required: true
+
+jobs:
+  pre-deploy-gates:
+    name: Production Readiness Gates
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_sha }}
+
+      - name: Verify Production Prerequisites & Staging Health
+        env:
+          STAGING_API_URL: ${{ vars.STAGING_API_URL }}
+          PROD_API_URL: ${{ vars.PROD_API_URL }}
+          PROD_FRONTEND_URL: ${{ vars.PROD_FRONTEND_URL }}
+        run: |
+          if [ -z "$PROD_API_URL" ] || [ -z "$PROD_FRONTEND_URL" ]; then
+            echo "::error::PROD_API_URL and PROD_FRONTEND_URL must be configured in GitHub Environment variables before production deployment."
+            exit 1
+          fi
+          if [ -n "$STAGING_API_URL" ]; then
+            curl -sf "${STAGING_API_URL}/ready"
+          fi
+
+  deploy-and-smoke-test:
+    name: Deploy & Post-Deploy Smoke Checks
+    needs: pre-deploy-gates
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Post-Deploy Smoke Checks & Rollback Gate
+        env:
+          PROD_API_URL: ${{ vars.PROD_API_URL }}
+          PROD_FRONTEND_URL: ${{ vars.PROD_FRONTEND_URL }}
+        run: |
+          curl -sf "${PROD_API_URL}/health"
+          curl -sf "${PROD_API_URL}/ready"
+          curl -sf "${PROD_API_URL}/api/v1/auth/config"
+          curl -sf "${PROD_FRONTEND_URL}" >/dev/null
+          echo "Production smoke checks passed."

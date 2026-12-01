@@ -9,6 +9,7 @@ vi.mock('../api/auth.js', () => ({
     refreshToken: vi.fn(),
     getCurrentUser: vi.fn(),
     logout: vi.fn(),
+    getAuthConfig: vi.fn().mockResolvedValue({ google: { enabled: false } }),
   },
 }));
 

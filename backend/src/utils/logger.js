@@ -9,6 +9,32 @@ import config from '../config/environment.js';
 
 const { combine, timestamp, printf, colorize, errors, json } = winston.format;
 
+const SENSITIVE_KEY_PATTERN = /(password|token|secret|authorization|cookie|credential|api[-_]?key|clientsecret)/i;
+
+/**
+ * Recursively redact sensitive keys so credentials, JWTs, cookies, and secrets
+ * never appear in structured logs.
+ */
+export function redactSensitive(value, depth = 0) {
+  if (depth > 6 || value === null || value === undefined) return value;
+  if (Array.isArray(value)) return value.map((item) => redactSensitive(item, depth + 1));
+  if (typeof value !== 'object') return value;
+
+  const output = {};
+  for (const [key, val] of Object.entries(value)) {
+    if (SENSITIVE_KEY_PATTERN.test(key)) {
+      output[key] = '[REDACTED]';
+    } else if (typeof val === 'object' && val !== null && !(val instanceof Date)) {
+      output[key] = redactSensitive(val, depth + 1);
+    } else {
+      output[key] = val;
+    }
+  }
+  return output;
+}
+
+const redactFormat = winston.format((info) => redactSensitive(info));
+
 // Custom format for console output
 const consoleFormat = printf(({ level, message, timestamp, ...metadata }) => {
   let msg = `${timestamp} [${level}]: ${message}`;
@@ -24,6 +50,7 @@ const consoleFormat = printf(({ level, message, timestamp, ...metadata }) => {
 export const logger = winston.createLogger({
   level: config.logging.level,
   format: combine(
+    redactFormat(),
     errors({ stack: true }),
     timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
     json()

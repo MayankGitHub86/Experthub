@@ -31,10 +31,11 @@ class AuthController {
 
     let returnOrigin = config.frontendUrl;
     const referer = req.headers?.referer;
+    const allowedOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5174', 'http://127.0.0.1:5174'];
     if (referer) {
       try {
         const refUrl = new URL(referer);
-        if (config.cors.origin.includes(refUrl.origin)) {
+        if (allowedOrigins.includes(refUrl.origin)) {
           returnOrigin = refUrl.origin;
         }
       } catch {}
@@ -74,7 +75,12 @@ class AuthController {
       const options = { httpOnly: true, secure: config.isProduction, sameSite: 'lax', path: '/api/v1/auth/google' };
       ['googleOAuthState', 'googleOAuthNonce', 'googleOAuthVerifier', 'googleOAuthReturnOrigin'].forEach((name) => res.clearCookie(name, options));
     };
-    const returnOrigin = req.cookies?.googleOAuthReturnOrigin || config.frontendUrl;
+    const allowedOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5174', 'http://127.0.0.1:5174'];
+    let returnOrigin = config.frontendUrl;
+    const candidateOrigin = req.cookies?.googleOAuthReturnOrigin;
+    if (candidateOrigin && allowedOrigins.includes(candidateOrigin)) {
+      returnOrigin = candidateOrigin;
+    }
     const finishWithError = (code) => {
       clearOAuthCookies();
       const returnUrl = new URL(returnOrigin);

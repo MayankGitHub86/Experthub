@@ -10,5 +10,6 @@ export default defineConfig({
     globals: true,
     clearMocks: true,
     restoreMocks: true,
+    exclude: ['**/node_modules/**', '**/tests/**', '**/*.spec.{js,ts,jsx,tsx}'],
   },
 })
