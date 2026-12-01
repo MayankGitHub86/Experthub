@@ -1,7 +1,7 @@
 import React from 'react';
-import { X, Bell, CheckCircle, Calendar, CreditCard, Sparkles } from 'lucide-react';
+import { X, Bell, Calendar, CreditCard } from 'lucide-react';
 
-export default function NotificationsModal({ isOpen, onClose, notifications, onClear }) {
+export default function NotificationsModal({ isOpen, onClose, notifications, onClear: _onClear }) {
   if (!isOpen) return null;
 
   return (

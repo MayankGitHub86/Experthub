@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, CreditCard, Calendar, Sparkles, Video, Bell } from 'lucide-react';
 
 const TYPE_CONFIG = {

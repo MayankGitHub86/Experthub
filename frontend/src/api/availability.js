@@ -48,7 +48,7 @@ export const availabilityAPI = {
     try {
       const response = await client.get('/experts/me/availability');
       return response.data.data;
-    } catch (err) {
+    } catch {
       // If not available, expert profile availability is embedded
       console.warn('Direct availability endpoint not available');
       return null;
@@ -80,7 +80,7 @@ export const availabilityAPI = {
       const queryStr = query.toString() ? `?${query.toString()}` : '';
       const response = await client.get(`/availability/service/${serviceId}${queryStr}`);
       return response.data.data;
-    } catch (err) {
+    } catch {
       console.warn('Service availability endpoint not available:', err.message);
       return null;
     }
@@ -136,7 +136,7 @@ export const availabilityAPI = {
         serviceId,
       });
       return response.data.data;
-    } catch (err) {
+    } catch {
       console.warn('Generate slots endpoint not available:', err.message);
       return null;
     }

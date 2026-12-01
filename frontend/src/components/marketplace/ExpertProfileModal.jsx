@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Star, CheckCircle, Calendar, ShieldCheck, Clock, Award, Loader } from 'lucide-react';
+import { X, Star, CheckCircle, Calendar, Clock, Loader } from 'lucide-react';
 import ReviewsSection from './ReviewsSection';
 import bookingsAPI from '../../api/bookings.js';
 

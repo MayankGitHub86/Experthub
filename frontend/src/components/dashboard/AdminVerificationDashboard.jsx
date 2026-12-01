@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
-  CheckCircle, XCircle, FileText, Mail, Calendar, Filter, Search,
-  ChevronDown, Eye, MessageSquare, AlertCircle, Loader
+  CheckCircle, XCircle, FileText, Mail, Calendar, Search,
+  Eye, AlertCircle, Loader
 } from 'lucide-react';
 import expertsAPI from '../../api/experts.js';
 
