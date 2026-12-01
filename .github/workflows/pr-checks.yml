@@ -83,24 +83,11 @@ jobs:
           cache: npm
 
       - name: Start isolated MongoDB rs0 replica set
-        run: |
-          docker rm -f experthub-ci-mongo || true
-          docker run -d --name experthub-ci-mongo -p 27018:27017 mongo:8.0 --replSet rs0 --bind_ip_all
-          for i in $(seq 1 30); do
-            if docker exec experthub-ci-mongo mongosh --quiet --eval "db.adminCommand('ping').ok" 2>/dev/null | grep -q 1; then
-              break
-            fi
-            sleep 1
-          done
-          sleep 2
-          docker exec experthub-ci-mongo mongosh --quiet --eval "rs.initiate({_id: 'rs0', members: [{_id: 0, host: '127.0.0.1:27018'}]})"
-          for i in $(seq 1 30); do
-            if docker exec experthub-ci-mongo mongosh --quiet --eval "db.hello().isWritablePrimary" 2>/dev/null | grep -q true; then
-              echo "MongoDB rs0 PRIMARY ready"
-              break
-            fi
-            sleep 1
-          done
+        uses: supercharge/mongodb-github-action@1.12.0
+        with:
+          mongodb-version: '8.0'
+          mongodb-replica-set: rs0
+          mongodb-port: 27018
 
       - name: Install dependencies (npm ci)
         run: npm ci
@@ -134,21 +121,11 @@ jobs:
           cache: npm
 
       - name: Start isolated MongoDB rs0 for E2E
-        run: |
-          docker run -d --name experthub-e2e-mongo -p 27017:27017 mongo:8.0 --replSet rs0 --bind_ip_all
-          for i in $(seq 1 30); do
-            if docker exec experthub-e2e-mongo mongosh --quiet --eval "db.adminCommand('ping').ok" | grep -q 1; then
-              break
-            fi
-            sleep 1
-          done
-          docker exec experthub-e2e-mongo mongosh --quiet --eval "rs.initiate({_id: 'rs0', members: [{_id: 0, host: '127.0.0.1:27017'}]})"
-          for i in $(seq 1 30); do
-            if docker exec experthub-e2e-mongo mongosh --quiet --eval "db.hello().isWritablePrimary" 2>/dev/null | grep -q true; then
-              break
-            fi
-            sleep 1
-          done
+        uses: supercharge/mongodb-github-action@1.12.0
+        with:
+          mongodb-version: '8.0'
+          mongodb-replica-set: rs0
+          mongodb-port: 27017
 
       - name: Install dependencies (npm ci)
         run: npm ci

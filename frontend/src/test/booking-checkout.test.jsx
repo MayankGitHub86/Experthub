@@ -1,5 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+
+vi.hoisted(() => {
+  vi.stubEnv('VITE_STRIPE_PUBLISHABLE_KEY', 'pk_test_ci_mock');
+});
+
 import BookingModal from '../components/booking/BookingModal.jsx';
 import StripeCheckoutModal from '../components/booking/StripeCheckoutModal.jsx';
 import bookingsAPI from '../api/bookings.js';
