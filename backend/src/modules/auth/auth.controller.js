@@ -3,6 +3,23 @@ import { logger } from '../../utils/logger.js';
 import config from '../../config/environment.js';
 import { randomBytes, createHash } from 'crypto';
 import { safeEqual, verifyGoogleIdToken } from './google-oauth.js';
+import emailService from '../../services/email.service.js';
+import { recordAuditLog } from '../../models/AuditLog.js';
+
+const getRefreshCookieOptions = () => ({
+  httpOnly: true,
+  secure: config.isProduction,
+  sameSite: 'lax',
+  path: '/api/v1/auth',
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+});
+
+const verifyCsrfOrigin = (req) => {
+  const origin = req.headers?.origin;
+  if (!origin) return true;
+  const allowed = Array.isArray(config.cors?.origin) ? config.cors.origin : [config.frontendUrl];
+  return allowed.includes(origin) || origin === config.frontendUrl || origin === config.baseUrl;
+};
 
 /**
  * Authentication Controller
@@ -168,23 +185,20 @@ class AuthController {
       const { email, password, firstName, lastName, role } = req.body;
       
       const result = await authService.register({ email, password, firstName, lastName, role });
-      
-      // TODO: Send verification email with result.verificationToken
-      
-      res.cookie('refreshToken', result.refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'strict',
-        path: '/api/v1/auth',
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-      });
+
+      const emailStatus = await emailService.sendVerificationEmail(result.user.email, result.verificationToken);
+
+      res.cookie('refreshToken', result.refreshToken, getRefreshCookieOptions());
 
       res.status(201).json({
         status: 'success',
-        message: 'Registration successful. Please check your email to verify your account.',
+        message: emailStatus.sent
+          ? 'Registration successful. Please check your email to verify your account.'
+          : 'Registration successful. Email delivery is not configured on this environment.',
         data: {
           user: result.user,
           accessToken: result.accessToken,
+          emailDelivery: emailStatus,
         },
       });
     } catch (error) {
@@ -198,18 +212,12 @@ class AuthController {
    */
   async login(req, res, next) {
     try {
-      const { email, password } = req.body;
+      const { email, password, mfaCode } = req.body;
       
-      const result = await authService.login({ email, password });
+      const result = await authService.login({ email, password, mfaCode });
       
       // Set refresh token in HTTP-only cookie
-      res.cookie('refreshToken', result.refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production', // HTTPS only in production
-        sameSite: 'strict',
-        path: '/api/v1/auth',
-        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-      });
+      res.cookie('refreshToken', result.refreshToken, getRefreshCookieOptions());
       
       res.json({
         status: 'success',
@@ -230,8 +238,11 @@ class AuthController {
    */
   async logout(req, res, next) {
     try {
+      if (!verifyCsrfOrigin(req)) {
+        return res.status(403).json({ status: 'error', code: 'CSRF_ORIGIN_MISMATCH', message: 'Invalid request origin.' });
+      }
       // Clear refresh token cookie
-      res.clearCookie('refreshToken', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/api/v1/auth' });
+      res.clearCookie('refreshToken', { httpOnly: true, secure: config.isProduction, sameSite: 'lax', path: '/api/v1/auth' });
       
       await authService.revokeSessions(req.user._id);
       
@@ -247,12 +258,15 @@ class AuthController {
   }
   
   /**
-   * Refresh access token
+   * Refresh access token (with rotation & CSRF origin check)
    * POST /api/v1/auth/refresh-token
    */
   async refreshToken(req, res, next) {
     try {
-      const refreshToken = req.cookies.refreshToken;
+      if (!verifyCsrfOrigin(req)) {
+        return res.status(403).json({ status: 'error', code: 'CSRF_ORIGIN_MISMATCH', message: 'Invalid request origin.' });
+      }
+      const refreshToken = req.cookies?.refreshToken;
       
       if (!refreshToken) {
         return res.status(401).json({
@@ -262,6 +276,10 @@ class AuthController {
       }
       
       const result = await authService.refreshAccessToken(refreshToken);
+
+      if (result.refreshToken) {
+        res.cookie('refreshToken', result.refreshToken, getRefreshCookieOptions());
+      }
       
       res.json({
         status: 'success',
@@ -303,12 +321,85 @@ class AuthController {
       
       const result = await authService.requestPasswordReset(email);
       
-      // TODO: Send password reset email with result.resetToken
+      let emailDelivery = { sent: false, reason: 'NO_RECIPIENT' };
+      if (result.resetToken) {
+        emailDelivery = await emailService.sendPasswordResetEmail(email, result.resetToken);
+      }
       
       res.json({
         status: 'success',
         message: result.message,
+        data: { emailDelivery },
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async resendVerification(req, res, next) {
+    try {
+      const { email } = req.body;
+      const result = await authService.resendVerification(email);
+      let emailDelivery = { sent: false, reason: 'NO_RECIPIENT' };
+      if (result.verificationToken && result.email) {
+        emailDelivery = await emailService.sendVerificationEmail(result.email, result.verificationToken);
+      }
+      res.json({
+        status: 'success',
+        message: result.message,
+        data: { emailDelivery },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async setupMfa(req, res, next) {
+    try {
+      const data = await authService.setupMfa(req.user._id);
+      await recordAuditLog({
+        actorId: req.user._id,
+        actorRole: req.user.role,
+        action: 'ADMIN_MFA_SETUP_INITIATED',
+        targetType: 'User',
+        targetId: req.user._id,
+        req,
+      });
+      res.json({ status: 'success', data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async verifyMfa(req, res, next) {
+    try {
+      const data = await authService.verifyAndEnableMfa(req.user._id, req.body.code);
+      await recordAuditLog({
+        actorId: req.user._id,
+        actorRole: req.user.role,
+        action: 'ADMIN_MFA_ENABLED',
+        targetType: 'User',
+        targetId: req.user._id,
+        req,
+      });
+      res.json({ status: 'success', data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async disableMfa(req, res, next) {
+    try {
+      const data = await authService.disableMfa(req.user._id, req.body.code);
+      await recordAuditLog({
+        actorId: req.user._id,
+        actorRole: req.user.role,
+        action: 'ADMIN_MFA_DISABLED',
+        targetType: 'User',
+        targetId: req.user._id,
+        req,
+      });
+      res.json({ status: 'success', data });
     } catch (error) {
       next(error);
     }

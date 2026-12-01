@@ -1,11 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import {
   ChevronRight, ChevronLeft, Save, Upload, X, AlertCircle, CheckCircle,
-  Briefcase, Clock, DollarSign, Globe, User, FileText
+  Briefcase, Clock, DollarSign, User, FileText
 } from 'lucide-react';
 import expertsAPI from '../../api/experts.js';
-import servicesAPI from '../../api/services.js';
-import availabilityAPI from '../../api/availability.js';
 
 const PROFILE_STEPS = [
   { id: 'basic', label: 'Basic Info', icon: User },

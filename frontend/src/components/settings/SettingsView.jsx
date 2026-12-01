@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Settings, Shield, Key, Database, Webhook, Check } from 'lucide-react';
+import { Shield, Key, Database, Webhook, Check } from 'lucide-react';
 
 export default function SettingsView() {
   const [saved, setSaved] = useState(false);

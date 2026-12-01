@@ -1,18 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Star, DollarSign, Calendar, BookOpen, Heart, Zap,
-  Video, ArrowRight, TrendingUp, Clock, RefreshCw, ArrowUpRight, User, AlertCircle
+  Star, DollarSign, Calendar, BookOpen, Heart, Zap, RefreshCw, User
 } from 'lucide-react';
 import bookingsAPI from '../../api/bookings.js';
 import expertsAPI from '../../api/experts.js';
-import ReviewModal from '../marketplace/ReviewModal.jsx';
 
-export default function ClientPortal({ theme, onBook, onBrowseExperts, onViewProfile, onJoinSession, currentUser }) {
-  const [activeReview, setActiveReview] = useState(null);
+export default function ClientPortal({ theme, onBook, onBrowseExperts, onViewProfile, currentUser }) {
   const [myBookings, setMyBookings] = useState([]);
   const [expertsList, setExpertsList] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [_error, setError] = useState(null);
 
   const isLight = theme === 'light';
   const accentColor = isLight ? '#2563eb' : '#8b5cf6';

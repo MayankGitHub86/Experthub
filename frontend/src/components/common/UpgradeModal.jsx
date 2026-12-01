@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Crown, Check, Zap, Shield, Sparkles } from 'lucide-react';
+import { X, Crown, Check } from 'lucide-react';
 
 export default function UpgradeModal({ isOpen, onClose }) {
   if (!isOpen) return null;

@@ -1,4 +1,5 @@
 import { User, Booking, Transaction } from '../../models/index.js';
+import AuditLog from '../../models/AuditLog.js';
 
 /**
  * User / Customer Management Controller (Admin)
@@ -140,6 +141,32 @@ export const getUserDetails = async (req, res, next) => {
         user,
         bookings
       }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const listAuditLogs = async (req, res, next) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+    const query = {};
+    if (req.query.action) query.action = req.query.action;
+
+    const [total, logs] = await Promise.all([
+      AuditLog.countDocuments(query),
+      AuditLog.find(query)
+        .populate('actorId', 'firstName lastName email role')
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+    ]);
+
+    res.status(200).json({
+      success: true,
+      data: { logs, total, page, limit },
     });
   } catch (error) {
     next(error);

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Star, CheckCircle2, ArrowUpRight, Calendar } from 'lucide-react';
+import { Star, ArrowUpRight, Calendar } from 'lucide-react';
 
 export default function ExpertCard({ expert, onBook, onViewProfile }) {
   return (

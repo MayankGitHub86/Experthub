@@ -74,6 +74,22 @@ export const loginSchema = Joi.object({
     .messages({
       'any.required': 'Password is required',
     }),
+
+  mfaCode: Joi.string()
+    .trim()
+    .max(32)
+    .optional(),
+});
+
+export const mfaCodeSchema = Joi.object({
+  code: Joi.string()
+    .trim()
+    .min(6)
+    .max(32)
+    .required()
+    .messages({
+      'any.required': 'MFA code is required',
+    }),
 });
 
 export const refreshTokenSchema = Joi.object({

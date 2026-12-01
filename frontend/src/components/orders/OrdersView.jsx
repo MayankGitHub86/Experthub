@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, Search, Filter, Video, FileText, CheckCircle2, Star, AlertCircle, Loader } from 'lucide-react';
+import { Calendar, AlertCircle, Loader } from 'lucide-react';
 import ReviewModal from '../marketplace/ReviewModal';
 import bookingsAPI from '../../api/bookings.js';
 
-export default function OrdersView({ onJoinSession }) {
+export default function OrdersView({ onJoinSession: _onJoinSession }) {
   const [filter, setFilter] = useState('All');
-  const [search, setSearch] = useState('');
+  const [search, _setSearch] = useState('');
   const [activeReviewOrder, setActiveReviewOrder] = useState(null);
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);

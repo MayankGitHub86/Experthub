@@ -62,6 +62,43 @@ const userSchema = new mongoose.Schema({
     default: 0,
     select: false,
   },
+
+  // Refresh token rotation & replay detection
+  activeRefreshTokenHash: {
+    type: String,
+    select: false,
+    default: null,
+  },
+
+  usedRefreshTokenHashes: {
+    type: [String],
+    select: false,
+    default: [],
+  },
+
+  // Admin MFA (TOTP + hashed recovery codes)
+  mfaEnabled: {
+    type: Boolean,
+    default: false,
+  },
+
+  mfaSecret: {
+    type: String,
+    select: false,
+    default: null,
+  },
+
+  mfaRecoveryCodeHashes: {
+    type: [String],
+    select: false,
+    default: [],
+  },
+
+  lastVerificationEmailSentAt: {
+    type: Date,
+    select: false,
+    default: null,
+  },
   
 
   

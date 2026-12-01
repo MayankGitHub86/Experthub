@@ -3,6 +3,14 @@ import crypto from 'crypto';
 import User from '../../models/User.js';
 import config from '../../config/environment.js';
 import { logger } from '../../utils/logger.js';
+import {
+  generateBase32Secret,
+  verifyTotpCode,
+  generateRecoveryCodes,
+  hashCode,
+} from '../../utils/totp.js';
+
+const hashToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
 
 /**
  * Authentication Service
@@ -36,6 +44,7 @@ class AuthService {
       sub: user._id.toString(),
       type: 'refresh',
       ver: user.tokenVersion || 0,
+      jti: crypto.randomUUID(),
     };
     
     return jwt.sign(payload, config.jwt.refreshSecret, {
@@ -92,7 +101,13 @@ class AuthService {
       const verificationToken = crypto.randomBytes(32).toString('hex');
       user.verificationToken = crypto.createHash('sha256').update(verificationToken).digest('hex');
       user.verificationTokenExpires = Date.now() + (24 * 60 * 60 * 1000); // 24 hours
+      user.lastVerificationEmailSentAt = new Date();
       
+      // Generate tokens for immediate login
+      const accessToken = this.generateAccessToken(user);
+      const refreshToken = this.generateRefreshToken(user);
+      user.activeRefreshTokenHash = hashToken(refreshToken);
+
       await user.save();
       
       logger.info('User registered successfully', { 
@@ -100,10 +115,6 @@ class AuthService {
         email: user.email, 
         role: user.role 
       });
-      
-      // Generate tokens for immediate login
-      const accessToken = this.generateAccessToken(user);
-      const refreshToken = this.generateRefreshToken(user);
       
       // Return user without password
       const userObj = user.toObject();
@@ -124,10 +135,11 @@ class AuthService {
   /**
    * Login user
    */
-  async login({ email, password }) {
+  async login({ email, password, mfaCode = null }) {
     try {
-      // Find user by email (with password field)
-      const user = await User.findByEmail(email);
+      // Find user by email (with password & MFA fields)
+      const user = await User.findOne({ email: email.toLowerCase() })
+        .select('+password +loginAttempts +lockUntil +tokenVersion +mfaSecret +mfaRecoveryCodeHashes');
       
       if (!user) {
         throw new Error('Invalid email or password');
@@ -157,14 +169,32 @@ class AuthService {
       if (user.loginAttempts > 0) {
         await user.resetLoginAttempts();
       }
+
+      // Enforce MFA for admin accounts when enabled
+      if (user.role === 'admin' && user.mfaEnabled) {
+        if (!mfaCode) {
+          const err = new Error('MFA code required for admin sign-in');
+          err.statusCode = 403;
+          err.code = 'MFA_REQUIRED';
+          throw err;
+        }
+        const mfaValid = await this.consumeMfaCode(user, mfaCode);
+        if (!mfaValid) {
+          const err = new Error('Invalid MFA verification code');
+          err.statusCode = 401;
+          err.code = 'INVALID_MFA_CODE';
+          throw err;
+        }
+      }
       
+      // Generate tokens and store active refresh token hash
+      const accessToken = this.generateAccessToken(user);
+      const refreshToken = this.generateRefreshToken(user);
+      user.activeRefreshTokenHash = hashToken(refreshToken);
+
       // Update last login
       user.lastLogin = Date.now();
       await user.save();
-      
-      // Generate tokens
-      const accessToken = this.generateAccessToken(user);
-      const refreshToken = this.generateRefreshToken(user);
       
       logger.info('User logged in successfully', { 
         userId: user._id, 
@@ -219,36 +249,65 @@ class AuthService {
       });
     }
 
+    const accessToken = this.generateAccessToken(user);
+    const refreshToken = this.generateRefreshToken(user);
+    user.activeRefreshTokenHash = hashToken(refreshToken);
+    if (typeof user.save === 'function') {
+      await user.save();
+    }
+
     const userObject = user.toObject();
     delete userObject.password;
     return {
       user: userObject,
-      accessToken: this.generateAccessToken(user),
-      refreshToken: this.generateRefreshToken(user),
+      accessToken,
+      refreshToken,
     };
   }
   
   /**
-   * Refresh access token
+   * Refresh access token with rotation & replay detection
    */
   async refreshAccessToken(refreshToken) {
     try {
       // Verify refresh token
       const decoded = this.verifyToken(refreshToken, 'refresh');
       
-      // Find user
-      const user = await User.findById(decoded.sub).select('+tokenVersion');
+      // Find user with token family state
+      const user = await User.findById(decoded.sub).select('+tokenVersion +activeRefreshTokenHash +usedRefreshTokenHashes');
       
       if (!user || user.status !== 'active' || (decoded.ver ?? 0) !== (user.tokenVersion ?? 0)) {
         throw new Error('Invalid refresh token');
       }
+
+      const incomingHash = hashToken(refreshToken);
+
+      // Replay/reuse detection: if a previously rotated refresh token is presented again,
+      // revoke the entire session family immediately.
+      if (Array.isArray(user.usedRefreshTokenHashes) && user.usedRefreshTokenHashes.includes(incomingHash)) {
+        user.tokenVersion = (user.tokenVersion || 0) + 1;
+        user.activeRefreshTokenHash = null;
+        user.usedRefreshTokenHashes = [];
+        await user.save();
+        logger.warn('Refresh token reuse detected; all sessions revoked', { userId: user._id });
+        throw new Error('Refresh token reuse detected. Please sign in again.');
+      }
+
+      if (user.activeRefreshTokenHash && user.activeRefreshTokenHash !== incomingHash) {
+        throw new Error('Invalid refresh token');
+      }
+
+      // Rotate refresh token and issue new access token
+      const nextAccessToken = this.generateAccessToken(user);
+      const nextRefreshToken = this.generateRefreshToken(user);
+      const used = Array.isArray(user.usedRefreshTokenHashes) ? [...user.usedRefreshTokenHashes, incomingHash] : [incomingHash];
+      user.usedRefreshTokenHashes = used.slice(-10);
+      user.activeRefreshTokenHash = hashToken(nextRefreshToken);
+      await user.save();
       
-      // Generate new access token
-      const accessToken = this.generateAccessToken(user);
+      logger.info('Access token refreshed and refresh token rotated', { userId: user._id });
       
-      logger.info('Access token refreshed', { userId: user._id });
-      
-      return { accessToken };
+      return { accessToken: nextAccessToken, refreshToken: nextRefreshToken };
     } catch (error) {
       logger.error('Token refresh failed', { error: error.message });
       throw error;
@@ -256,7 +315,108 @@ class AuthService {
   }
 
   async revokeSessions(userId) {
-    await User.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 } });
+    await User.updateOne(
+      { _id: userId },
+      {
+        $inc: { tokenVersion: 1 },
+        $set: { activeRefreshTokenHash: null, usedRefreshTokenHashes: [] },
+      }
+    );
+  }
+
+  async resendVerification(email) {
+    const user = await User.findOne({ email: String(email || '').toLowerCase() })
+      .select('+verificationToken +verificationTokenExpires +lastVerificationEmailSentAt');
+
+    if (!user || user.emailVerified) {
+      return {
+        message: 'If your account requires verification, a verification email has been queued.',
+        throttled: false,
+      };
+    }
+
+    const cooldownMs = 60 * 1000;
+    if (user.lastVerificationEmailSentAt && (Date.now() - user.lastVerificationEmailSentAt.getTime()) < cooldownMs) {
+      const err = new Error('Please wait before requesting another verification email.');
+      err.statusCode = 429;
+      throw err;
+    }
+
+    const verificationToken = crypto.randomBytes(32).toString('hex');
+    user.verificationToken = hashToken(verificationToken);
+    user.verificationTokenExpires = Date.now() + (24 * 60 * 60 * 1000);
+    user.lastVerificationEmailSentAt = new Date();
+    await user.save();
+
+    return {
+      message: 'If your account requires verification, a verification email has been queued.',
+      verificationToken,
+      email: user.email,
+      throttled: false,
+    };
+  }
+
+  async consumeMfaCode(user, code) {
+    if (!code) return false;
+    if (user.mfaSecret && verifyTotpCode(user.mfaSecret, code)) {
+      return true;
+    }
+    const hashed = hashCode(code);
+    if (Array.isArray(user.mfaRecoveryCodeHashes) && user.mfaRecoveryCodeHashes.includes(hashed)) {
+      user.mfaRecoveryCodeHashes = user.mfaRecoveryCodeHashes.filter((h) => h !== hashed);
+      return true;
+    }
+    return false;
+  }
+
+  async setupMfa(userId) {
+    const user = await User.findById(userId).select('+mfaSecret +mfaRecoveryCodeHashes');
+    if (!user) throw new Error('User not found');
+
+    const secret = generateBase32Secret();
+    const recoveryCodes = generateRecoveryCodes(8);
+
+    user.mfaSecret = secret;
+    user.mfaRecoveryCodeHashes = recoveryCodes.map(hashCode);
+    user.mfaEnabled = false; // Enabled once user verifies first TOTP code
+    await user.save();
+
+    const issuer = 'ExpertHub';
+    const label = encodeURIComponent(`${issuer}:${user.email}`);
+    const otpauthUrl = `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
+
+    return { secret, otpauthUrl, recoveryCodes };
+  }
+
+  async verifyAndEnableMfa(userId, code) {
+    const user = await User.findById(userId).select('+mfaSecret');
+    if (!user || !user.mfaSecret) {
+      throw new Error('MFA setup has not been initiated');
+    }
+    if (!verifyTotpCode(user.mfaSecret, code)) {
+      const err = new Error('Invalid TOTP verification code');
+      err.statusCode = 400;
+      throw err;
+    }
+    user.mfaEnabled = true;
+    await user.save();
+    return { mfaEnabled: true };
+  }
+
+  async disableMfa(userId, code) {
+    const user = await User.findById(userId).select('+mfaSecret +mfaRecoveryCodeHashes');
+    if (!user) throw new Error('User not found');
+    const valid = await this.consumeMfaCode(user, code);
+    if (!valid) {
+      const err = new Error('Invalid MFA or recovery code');
+      err.statusCode = 401;
+      throw err;
+    }
+    user.mfaEnabled = false;
+    user.mfaSecret = null;
+    user.mfaRecoveryCodeHashes = [];
+    await user.save();
+    return { mfaEnabled: false };
   }
   
   /**

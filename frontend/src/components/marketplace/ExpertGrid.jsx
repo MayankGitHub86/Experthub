@@ -12,7 +12,6 @@ import {
   MessageSquareText, 
   Lock, 
   Bookmark,
-  SlidersHorizontal,
   AlertCircle,
   Loader
 } from 'lucide-react';
@@ -22,7 +21,7 @@ import expertsAPI from '../../api/experts.js';
 export default function ExpertGrid({ 
   onBook, 
   onViewProfile, 
-  onOpenAIMatcher,
+  onOpenAIMatcher: _onOpenAIMatcher,
   onNavigateHome,
   onLogin,
   onSignUp,

@@ -2,15 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { 
   Search, 
   Sparkles, 
-  Check, 
   ChevronRight, 
   Star, 
   CheckCircle, 
   FileText, 
   Users, 
   Calendar, 
-  MessageSquare,
-  ArrowRight
+  MessageSquare
 } from 'lucide-react';
 import ExpertHubLogo from '../common/ExpertHubLogo';
 import expertsAPI from '../../api/experts.js';

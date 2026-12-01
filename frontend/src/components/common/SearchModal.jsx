@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, X, Sparkles, Users, ShoppingBag, ArrowRight } from 'lucide-react';
+import { Search, X, Sparkles, Users, ArrowRight } from 'lucide-react';
 import expertsAPI from '../../api/experts.js';
 
 export default function SearchModal({ isOpen, onClose, onSelectExpert, onNavigate }) {

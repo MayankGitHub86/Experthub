@@ -1,16 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import {
   Star, Calendar, Users,
-  Video, CheckCircle, ToggleLeft, ToggleRight, Award,
+  CheckCircle, ToggleLeft, ToggleRight, Award,
   MessageSquare, Zap, Edit3, AlertCircle, Loader,
-  Plus, Check, Power
+  Plus, Power
 } from 'lucide-react';
 import expertsAPI from '../../api/experts.js';
 import bookingsAPI from '../../api/bookings.js';
 import servicesAPI from '../../api/services.js';
 import ExpertProfileForm from './ExpertProfileForm.jsx';
 import ExpertStripeOnboarding from './ExpertStripeOnboarding.jsx';
-import ReviewModal from '../marketplace/ReviewModal.jsx';
 
 export default function ExpertPortal({ onJoinSession, theme }) {
   const [isAvailable, setIsAvailable] = useState(true);

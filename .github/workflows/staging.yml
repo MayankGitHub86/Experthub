@@ -39,16 +39,21 @@ jobs:
           name: experthub-release-${{ github.sha }}
           path: release-bundle
 
-      - name: Validate Staging Prerequisites
+      - name: Validate Staging Prerequisites & Deploy
         env:
           STAGING_API_URL: ${{ vars.STAGING_API_URL }}
           STAGING_FRONTEND_URL: ${{ vars.STAGING_FRONTEND_URL }}
+          STAGING_DEPLOY_WEBHOOK: ${{ secrets.STAGING_DEPLOY_WEBHOOK }}
         run: |
           echo "Staging target API: ${STAGING_API_URL:-not-configured}"
           echo "Staging target Frontend: ${STAGING_FRONTEND_URL:-not-configured}"
           if [ -z "$STAGING_API_URL" ] || [ -z "$STAGING_FRONTEND_URL" ]; then
-            echo "::notice::Staging deployment URLs (vars.STAGING_API_URL / vars.STAGING_FRONTEND_URL) are not configured yet. Skipping live deploy & remote smoke test."
+            echo "::notice::Staging hosting variables (vars.STAGING_API_URL / vars.STAGING_FRONTEND_URL) are not configured yet. Staging deployment is BLOCKED on hosting provider setup."
             exit 0
+          fi
+          if [ -n "$STAGING_DEPLOY_WEBHOOK" ]; then
+            curl -sf -X POST "$STAGING_DEPLOY_WEBHOOK" -H "Content-Type: application/json" -d "{\"sha\":\"${{ github.sha }}\"}"
+            sleep 10
           fi
           curl -sf "${STAGING_API_URL}/health"
           curl -sf "${STAGING_API_URL}/ready"

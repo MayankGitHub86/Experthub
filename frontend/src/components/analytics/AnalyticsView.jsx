@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import {
-  TrendingUp, TrendingDown, BarChart3, Users, Globe, Star,
-  ArrowUpRight, ArrowDownRight, DollarSign, Activity, Zap,
-  Award, RefreshCw, Download, Filter
+  TrendingUp, TrendingDown, Globe, Star, Download, Filter
 } from 'lucide-react';
 import {
   analyticsKPIs, revenueTimelineData, funnelData,
